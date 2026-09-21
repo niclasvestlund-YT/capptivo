@@ -1774,6 +1774,44 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    #[test]
+    #[ignore = "ten-minute real-time recording acceptance test"]
+    fn ten_minute_still_recording_keeps_duration() {
+        let dir = std::env::temp_dir().join(format!("capptivo-ten-minutes-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let backend = Box::new(TestPatternBackend {
+            quiet_after: Some(5),
+            ..Default::default()
+        });
+        let controller = RecorderController::new(backend, silent_emit());
+        let config = RecorderConfig {
+            source_id: "display:test".into(),
+            crop: None,
+            fps: 30,
+            show_cursor: false,
+            capture_system_audio: false,
+            capture_microphone: false,
+            microphone_device_id: None,
+            microphone_label: None,
+            quality: QualityPreset::Balanced,
+        };
+        controller.start(&config, &dir).unwrap();
+        std::thread::sleep(Duration::from_secs(600));
+        let artifacts = controller.stop().unwrap();
+        assert!(artifacts.error.is_none(), "{:?}", artifacts.error);
+        assert!((artifacts.stats.duration_seconds - 600.0).abs() < 5.0);
+        let check = std::fs::read_to_string(dir.join("recording-check.json")).unwrap();
+        println!("Ten-minute acceptance: {check}");
+        let parsed: serde_json::Value = serde_json::from_str(&check).unwrap();
+        assert_eq!(parsed["passed"], true);
+        if let Some(output) = std::env::var_os("FORK_TEST_REPORT_DIR") {
+            let output = PathBuf::from(output);
+            std::fs::create_dir_all(&output).unwrap();
+            std::fs::write(output.join("ten-minute-recording.json"), check).unwrap();
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     /// Issue #33: recording a selected window produced a take whose duration was
     /// always 0, however long it ran.
     ///

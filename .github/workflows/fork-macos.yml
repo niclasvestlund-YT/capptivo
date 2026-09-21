@@ -48,6 +48,23 @@ jobs:
           git diff --binary > rustfmt.patch
       - name: Test recording pipeline
         run: cargo test --release --locked --manifest-path src-tauri/Cargo.toml --target aarch64-apple-darwin --lib
+      - name: Package regression runner for local Mac validation
+        run: |
+          cargo test --release --locked --manifest-path src-tauri/Cargo.toml --target aarch64-apple-darwin --lib --no-run --message-format=json > test-artifacts.json
+          mkdir -p fork-test-results
+          python3 - <<'PY'
+          import json, shutil
+          from pathlib import Path
+          binaries = [item['executable'] for line in Path('test-artifacts.json').read_text().splitlines()
+                      if (item := json.loads(line)).get('reason') == 'compiler-artifact'
+                      and item.get('profile', {}).get('test') and item.get('executable')]
+          assert len(binaries) == 1, binaries
+          shutil.copy2(binaries[0], 'fork-test-results/capptivo-regression-tests')
+          PY
+      - name: Verify ten-minute still-screen recording
+        env:
+          FORK_TEST_REPORT_DIR: ${{ github.workspace }}/fork-test-results
+        run: cargo test --release --locked --manifest-path src-tauri/Cargo.toml --target aarch64-apple-darwin --lib ten_minute_still_recording_keeps_duration -- --ignored --nocapture
       - name: Build macOS Apple Silicon app
         run: corepack pnpm tauri build --target aarch64-apple-darwin --bundles app --config .github/tauri.fork.conf.json
       - name: Verify and package
@@ -67,6 +84,7 @@ jobs:
           name: Capptivo-NV-Apple-Silicon
           path: |
             fork-build/
+            fork-test-results/
             rustfmt.patch
           if-no-files-found: warn
           retention-days: 7

@@ -35,7 +35,10 @@ fn write_pcm_format(path: &Path, sample_rate: u32, channels: u16) -> AppResult<(
         "channels": channels,
         "file": path.file_name().and_then(|n| n.to_str()),
     });
-    fs::write(path.with_extension("pcm.json"), serde_json::to_vec_pretty(&format)?)?;
+    fs::write(
+        path.with_extension("pcm.json"),
+        serde_json::to_vec_pretty(&format)?,
+    )?;
     Ok(())
 }
 
@@ -533,7 +536,10 @@ fn drain_ffmpeg_stderr(stderr: ChildStderr, buf: Arc<Mutex<String>>) {
     }
 }
 
-pub(crate) fn wait_child(child: &mut Child, timeout: Duration) -> AppResult<std::process::ExitStatus> {
+pub(crate) fn wait_child(
+    child: &mut Child,
+    timeout: Duration,
+) -> AppResult<std::process::ExitStatus> {
     let started = Instant::now();
     loop {
         match child.try_wait() {
@@ -1261,27 +1267,31 @@ mod tests {
     #[test]
     fn original_microphone_audio_survives_a_short_video() {
         use super::*;
-        // Actual FFmpeg integration: this used to trim the two-second voice to
+        // Actual FFmpeg integration: this used to trim the three-second voice to
         // one second and delete the only full-length original at finish().
-        let dir = std::env::temp_dir().join(format!("capptivo-audio-recovery-{}", uuid::Uuid::new_v4()));
+        let dir =
+            std::env::temp_dir().join(format!("capptivo-audio-recovery-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&dir).unwrap();
         let out = dir.join("screen.mp4");
-        let mut enc = Encoder::spawn(&out, 64, 64, 30, QualityPreset::Balanced, false, true).unwrap();
+        let mut enc =
+            Encoder::spawn(&out, 64, 64, 30, QualityPreset::Balanced, false, true).unwrap();
         let pixels = vec![120u8; 64 * 64 * 4];
         for _ in 0..30 {
             enc.write_frame(&pixels, 64 * 4).unwrap();
         }
-        let pcm: Vec<u8> = (0..96_000).flat_map(|_| 0.125_f32.to_le_bytes()).collect();
+        let pcm: Vec<u8> = (0..144_000).flat_map(|_| 0.125_f32.to_le_bytes()).collect();
         enc.write_mic(&pcm, 48_000, 1).unwrap();
         enc.finish().unwrap();
         assert_eq!(fs::read(dir.join("mic.pcm")).unwrap(), pcm);
-        let format: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("mic.pcm.json")).unwrap()).unwrap();
+        let format: serde_json::Value =
+            serde_json::from_slice(&fs::read(dir.join("mic.pcm.json")).unwrap()).unwrap();
         assert_eq!(format["sampleRate"], 48_000);
         assert_eq!(format["channels"], 1);
-        assert!(crate::recorder::integrity::verify_recording(&out, 2.0, true).is_err());
-        let report: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("recording-check.json")).unwrap()).unwrap();
+        assert!(crate::recorder::integrity::verify_recording(&out, 3.0, true).is_err());
+        let report: serde_json::Value =
+            serde_json::from_slice(&fs::read(dir.join("recording-check.json")).unwrap()).unwrap();
         assert_eq!(report["passed"], false);
-        assert!(report["audioSeconds"].as_f64().unwrap() >= 1.95);
+        assert!(report["audioSeconds"].as_f64().unwrap() >= 2.95);
         fs::remove_dir_all(dir).unwrap();
     }
     use super::*;

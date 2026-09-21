@@ -45,7 +45,9 @@ fn stream_duration(probe: &Probe, kind: &str) -> Option<f64> {
 
 fn duration_problem(expected: f64, actual: Option<f64>, label: &str) -> Option<String> {
     let Some(actual) = actual else {
-        return Some(format!("The saved recording has no readable {label} track."));
+        return Some(format!(
+            "The saved recording has no readable {label} track."
+        ));
     };
     // Allow startup/stop scheduling and less than half a percent of clock drift.
     // This is not a license to silently lose long still stretches.
@@ -61,7 +63,12 @@ fn duration_problem(expected: f64, actual: Option<f64>, label: &str) -> Option<S
 fn probe(path: &Path) -> AppResult<Probe> {
     let mut child = proc::command(super::encoder::ffprobe_path())
         .args([
-            "-v", "error", "-show_entries", "stream=codec_type,duration", "-of", "json",
+            "-v",
+            "error",
+            "-show_entries",
+            "stream=codec_type,duration",
+            "-of",
+            "json",
         ])
         .arg(path)
         .stdout(Stdio::piped())
@@ -70,10 +77,15 @@ fn probe(path: &Path) -> AppResult<Probe> {
         .map_err(|e| AppError::Other(format!("Could not verify the saved recording: {e}")))?;
     let status = super::encoder::wait_child(&mut child, Duration::from_secs(15))?;
     if !status.success() {
-        return Err(AppError::Other("The saved recording could not be read for verification.".into()));
+        return Err(AppError::Other(
+            "The saved recording could not be read for verification.".into(),
+        ));
     }
     let mut json = String::new();
-    child.stdout.take().ok_or_else(|| AppError::Other("Recording verification returned no data.".into()))?
+    child
+        .stdout
+        .take()
+        .ok_or_else(|| AppError::Other("Recording verification returned no data.".into()))?
         .read_to_string(&mut json)?;
     Ok(serde_json::from_str(&json)?)
 }
@@ -91,13 +103,19 @@ pub fn verify_recording(path: &Path, expected: f64, audio_required: bool) -> App
         Ok(probe) => {
             check.video_seconds = stream_duration(&probe, "video");
             check.audio_seconds = stream_duration(&probe, "audio");
-            check.error = duration_problem(expected, check.video_seconds, "video")
-                .or_else(|| audio_required.then(|| duration_problem(expected, check.audio_seconds, "audio")).flatten());
+            check.error = duration_problem(expected, check.video_seconds, "video").or_else(|| {
+                audio_required
+                    .then(|| duration_problem(expected, check.audio_seconds, "audio"))
+                    .flatten()
+            });
         }
         Err(e) => check.error = Some(e.to_string()),
     }
     check.passed = check.error.is_none();
-    std::fs::write(path.with_file_name("recording-check.json"), serde_json::to_vec_pretty(&check)?)?;
+    std::fs::write(
+        path.with_file_name("recording-check.json"),
+        serde_json::to_vec_pretty(&check)?,
+    )?;
     match check.error {
         Some(message) => Err(AppError::Other(format!(
             "{message} The available video and original audio files have been kept in the project. Do not use this take without checking it."
@@ -120,7 +138,12 @@ mod tests {
     #[test]
     fn missing_or_invalid_audio_is_not_a_successful_audio_recording() {
         for duration in [None, Some("N/A"), Some("NaN"), Some("0")] {
-            let data = Probe { streams: vec![Stream { codec_type: "audio".into(), duration: duration.map(str::to_string) }] };
+            let data = Probe {
+                streams: vec![Stream {
+                    codec_type: "audio".into(),
+                    duration: duration.map(str::to_string),
+                }],
+            };
             assert!(duration_problem(10.0, stream_duration(&data, "audio"), "audio").is_some());
         }
         assert!(duration_problem(513.2, Some(513.1), "video").is_none());
