@@ -1,0 +1,7 @@
+{
+  "productName": "Capptivo NV",
+  "identifier": "com.niclasvestlund.capptivo",
+  "bundle": {
+    "createUpdaterArtifacts": false
+  }
+}

@@ -1,0 +1,72 @@
+name: Capptivo NV macOS
+
+on:
+  push:
+    branches: [fix/recording-integrity]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: 1.98.0
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@f8be11a05b1d4f3fcebe6410cc16743212b999b0
+        with:
+          components: rustfmt
+          targets: aarch64-apple-darwin
+      - name: Install frontend dependencies
+        run: corepack pnpm install --frozen-lockfile
+      - name: Frontend checks
+        run: corepack pnpm test
+      - name: Prepare verified FFmpeg test tools
+        run: |
+          corepack pnpm fetch:ffmpeg --target aarch64-apple-darwin
+          mkdir -p "$RUNNER_TEMP/ffmpeg-tools"
+          ln -s "$GITHUB_WORKSPACE/src-tauri/binaries/capptivo-ffmpeg-aarch64-apple-darwin" "$RUNNER_TEMP/ffmpeg-tools/ffmpeg"
+          ln -s "$GITHUB_WORKSPACE/src-tauri/binaries/capptivo-ffprobe-aarch64-apple-darwin" "$RUNNER_TEMP/ffmpeg-tools/ffprobe"
+          echo "$RUNNER_TEMP/ffmpeg-tools" >> "$GITHUB_PATH"
+      - name: Format patch for local checkout
+        run: |
+          cargo fmt --all --manifest-path src-tauri/Cargo.toml
+          git diff --binary > rustfmt.patch
+      - name: Test recording pipeline
+        run: cargo test --release --locked --manifest-path src-tauri/Cargo.toml --target aarch64-apple-darwin --lib
+      - name: Build macOS Apple Silicon app
+        run: corepack pnpm tauri build --target aarch64-apple-darwin --bundles app --config .github/tauri.fork.conf.json
+      - name: Verify and package
+        run: |
+          app="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Capptivo NV.app"
+          codesign --verify --deep --strict "$app"
+          codesign -dv --verbose=4 "$app" 2> codesign.txt
+          grep -q 'Identifier=com.niclasvestlund.capptivo' codesign.txt
+          mkdir -p fork-build
+          tar -czf fork-build/Capptivo-NV-Apple-Silicon.app.tar.gz -C "$(dirname "$app")" 'Capptivo NV.app'
+          shasum -a 256 fork-build/Capptivo-NV-Apple-Silicon.app.tar.gz > fork-build/SHA256.txt
+          cp codesign.txt fork-build/
+          git rev-parse HEAD > fork-build/COMMIT.txt
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: Capptivo-NV-Apple-Silicon
+          path: |
+            fork-build/
+            rustfmt.patch
+          if-no-files-found: warn
+          retention-days: 7

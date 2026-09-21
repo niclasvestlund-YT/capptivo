@@ -8,6 +8,7 @@ pub mod backend;
 pub mod encoder;
 pub mod hw_decoder;
 pub mod hw_encoder;
+pub mod integrity;
 pub mod mic_devices;
 pub mod mic_warm;
 pub mod types;
@@ -134,6 +135,11 @@ impl RecorderController {
         // Bring up the capture source first — this is where permission / invalid
         // source errors surface, before we spawn anything.
         let capture: CaptureHandle = self.backend.start(config)?;
+        if config.capture_microphone && capture.mic.is_none() {
+            return Err(AppError::Other(
+                "The selected microphone could not be started. Recording was not started; choose the microphone again and check its permission.".into(),
+            ));
+        }
         let (width, height) = encodable_dimensions(capture.width, capture.height)?;
         let mut notices: Vec<String> = capture.notice.iter().cloned().collect();
         let fps = capture.fps;
@@ -355,6 +361,7 @@ fn spawn_encode_loop(
         .name("recorder-encode".into())
         .spawn(move || {
             let (width, height, fps) = dims;
+            let expects_audio = capture.mic.is_some() || capture.audio.is_some();
             let mut frames_encoded: u64 = 0;
             let mut last_emit = Instant::now();
             // Poster after ~0.4s of *encoded* content (warm-up blacks are skipped).
@@ -637,6 +644,12 @@ fn spawn_encode_loop(
                 }
             }
 
+            // Freeze the independent clock before stopping producers or muxing.
+            // Finalization time must never count as recording time.
+            let expected_duration = (wall_active_secs(hud_paused_accum, hud_pause_mark)
+                - media_epoch.unwrap_or(0.0))
+                .max(0.0);
+
             // Stop producers, then drain whatever is left in the channels.
             capture.stop();
             if encode_error.is_none() {
@@ -717,9 +730,19 @@ fn spawn_encode_loop(
                 Ok(path) => path,
                 Err(e) => {
                     tracing::warn!(%e, "encoder.finish failed; keeping partial file");
+                    encode_error.get_or_insert(e);
                     screen_path.clone()
                 }
             };
+            if encode_error.is_none() {
+                if let Err(e) = integrity::verify_recording(
+                    &finished_path,
+                    expected_duration,
+                    expects_audio,
+                ) {
+                    encode_error = Some(e);
+                }
+            }
             let lead_in = media_epoch.unwrap_or(0.0);
             // Pause-fold first (spans are in shared-epoch time, like the video's
             // `paused_accum`), then shift onto the warm-up-trimmed timeline.

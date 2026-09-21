@@ -382,6 +382,11 @@ pub async fn stop_recording(app: AppHandle, state: State<'_, AppState>) -> AppRe
     let artifacts = artifacts.expect("stop_err and artifacts are mutually exclusive");
 
     if let Some(e) = artifacts.error.clone() {
+        // Preserve cursor data, metadata and the partial take before displaying
+        // the fatal alert. Recovery must not depend on finalization succeeding.
+        if let Err(save_error) = store.finalize(&project_id, &config, &artifacts) {
+            tracing::warn!(%save_error, "could not finalize partial project metadata");
+        }
         tracing::error!(
             %e,
             project = %project_id,

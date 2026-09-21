@@ -114,7 +114,7 @@ static PENDING: Mutex<Option<Update>> = Mutex::new(None);
 /// Background check a few seconds after launch so cold start stays cold.
 /// No-op in debug — unsigned/dev builds shouldn't hit production endpoints.
 pub fn schedule_startup_check(app: &AppHandle) {
-    if cfg!(debug_assertions) {
+    if cfg!(debug_assertions) || app.config().identifier == "com.niclasvestlund.capptivo" {
         return;
     }
     let app = app.clone();
@@ -129,6 +129,14 @@ pub fn schedule_startup_check(app: &AppHandle) {
 
 /// Fire-and-forget check on Tauri's async runtime.
 pub fn spawn_check(app: AppHandle, prompt: Prompt) {
+    if app.config().identifier == "com.niclasvestlund.capptivo" {
+        if prompt == Prompt::Interactive {
+            emit_status(&app, &UpdateStatusPayload::Error {
+                message: "Capptivo NV uses builds from your fork. Upstream updates are disabled to preserve your recording fixes.".into(),
+            });
+        }
+        return;
+    }
     if CHECK_IN_FLIGHT
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
         .is_err()
@@ -224,6 +232,9 @@ async fn run_check(app: &AppHandle, prompt: Prompt) -> Result<(), String> {
 }
 
 async fn run_install(app: &AppHandle) -> Result<(), String> {
+    if app.config().identifier == "com.niclasvestlund.capptivo" {
+        return Err("Install Capptivo NV updates from your fork.".into());
+    }
     if INSTALL_IN_FLIGHT
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
         .is_err()

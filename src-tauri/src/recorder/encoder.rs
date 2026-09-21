@@ -26,6 +26,19 @@ const FFMPEG_FINISH_TIMEOUT: Duration = Duration::from_secs(30);
 /// Cap captured stderr so a chatty encoder cannot grow memory; oldest text is dropped.
 const FFMPEG_STDERR_CAP: usize = 64 * 1024;
 
+// Written with the first real chunk, so a crash still leaves enough information
+// to recover the original samples without guessing the microphone's format.
+fn write_pcm_format(path: &Path, sample_rate: u32, channels: u16) -> AppResult<()> {
+    let format = serde_json::json!({
+        "sampleFormat": "f32le",
+        "sampleRate": sample_rate,
+        "channels": channels,
+        "file": path.file_name().and_then(|n| n.to_str()),
+    });
+    fs::write(path.with_extension("pcm.json"), serde_json::to_vec_pretty(&format)?)?;
+    Ok(())
+}
+
 pub struct Encoder {
     child: Child,
     /// Buffered so a padded (strided) frame is one `write` + flush per frame,
@@ -305,6 +318,11 @@ impl Encoder {
     }
 
     fn write_audio_bytes(&mut self, data: &[u8]) -> AppResult<()> {
+        if !self.pcm_format_locked && !data.is_empty() {
+            if let Some(path) = &self.pcm_path {
+                write_pcm_format(path, self.pcm_rate, self.pcm_channels)?;
+            }
+        }
         let Some(pcm) = self.pcm.as_mut() else {
             return Ok(());
         };
@@ -386,6 +404,11 @@ impl Encoder {
     }
 
     fn write_mic_bytes(&mut self, data: &[u8]) -> AppResult<()> {
+        if !self.mic_format_locked && !data.is_empty() {
+            if let Some(path) = &self.mic_pcm_path {
+                write_pcm_format(path, self.mic_rate, self.mic_channels)?;
+            }
+        }
         let Some(pcm) = self.mic_pcm.as_mut() else {
             return Ok(());
         };
@@ -428,7 +451,8 @@ impl Encoder {
 
         if let Some(pcm_path) = self.pcm_path.take() {
             if let Some(mut pcm) = self.pcm.take() {
-                let _ = pcm.flush();
+                pcm.flush()?;
+                pcm.sync_data()?;
             }
             let bytes = fs::metadata(&pcm_path).map(|m| m.len()).unwrap_or(0);
             if bytes > 0 {
@@ -440,12 +464,14 @@ impl Encoder {
                     false,
                 )?;
             }
-            let _ = fs::remove_file(&pcm_path);
+            // Keep the original samples even when the MP4 mux succeeds. A
+            // shortened video must never destroy the rest of the audio.
         }
 
         if let Some(mic_path) = self.mic_pcm_path.take() {
             if let Some(mut pcm) = self.mic_pcm.take() {
-                let _ = pcm.flush();
+                pcm.flush()?;
+                pcm.sync_data()?;
             }
             let bytes = fs::metadata(&mic_path).map(|m| m.len()).unwrap_or(0);
             if bytes > 0 {
@@ -458,7 +484,7 @@ impl Encoder {
                     mix,
                 )?;
             }
-            let _ = fs::remove_file(&mic_path);
+            // mic.pcm and its format descriptor remain with the project.
         }
 
         // `Drop` forbids moving out of `self`; PathBuf::default is fine leftover.
@@ -507,7 +533,7 @@ fn drain_ffmpeg_stderr(stderr: ChildStderr, buf: Arc<Mutex<String>>) {
     }
 }
 
-fn wait_child(child: &mut Child, timeout: Duration) -> AppResult<std::process::ExitStatus> {
+pub(crate) fn wait_child(child: &mut Child, timeout: Duration) -> AppResult<std::process::ExitStatus> {
     let started = Instant::now();
     loop {
         match child.try_wait() {
@@ -1163,7 +1189,7 @@ fn mux_pcm_audio(
             .arg(pcm_path)
             .args([
                 "-filter_complex",
-                "[0:a][1:a]amix=inputs=2:duration=first:dropout_transition=0[aout]",
+                "[0:a][1:a]amix=inputs=2:duration=longest:dropout_transition=0[aout]",
                 "-map",
                 "0:v:0",
                 "-map",
@@ -1174,7 +1200,6 @@ fn mux_pcm_audio(
                 "aac",
                 "-b:a",
                 "192k",
-                "-shortest",
                 "-movflags",
                 "+frag_keyframe+empty_moov+default_base_moof",
             ])
@@ -1201,7 +1226,6 @@ fn mux_pcm_audio(
                 "aac",
                 "-b:a",
                 "192k",
-                "-shortest",
                 "-movflags",
                 "+frag_keyframe+empty_moov+default_base_moof",
             ])
@@ -1234,6 +1258,32 @@ pub(crate) fn ffprobe_path() -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn original_microphone_audio_survives_a_short_video() {
+        use super::*;
+        // Actual FFmpeg integration: this used to trim the two-second voice to
+        // one second and delete the only full-length original at finish().
+        let dir = std::env::temp_dir().join(format!("capptivo-audio-recovery-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("screen.mp4");
+        let mut enc = Encoder::spawn(&out, 64, 64, 30, QualityPreset::Balanced, false, true).unwrap();
+        let pixels = vec![120u8; 64 * 64 * 4];
+        for _ in 0..30 {
+            enc.write_frame(&pixels, 64 * 4).unwrap();
+        }
+        let pcm: Vec<u8> = (0..96_000).flat_map(|_| 0.125_f32.to_le_bytes()).collect();
+        enc.write_mic(&pcm, 48_000, 1).unwrap();
+        enc.finish().unwrap();
+        assert_eq!(fs::read(dir.join("mic.pcm")).unwrap(), pcm);
+        let format: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("mic.pcm.json")).unwrap()).unwrap();
+        assert_eq!(format["sampleRate"], 48_000);
+        assert_eq!(format["channels"], 1);
+        assert!(crate::recorder::integrity::verify_recording(&out, 2.0, true).is_err());
+        let report: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("recording-check.json")).unwrap()).unwrap();
+        assert_eq!(report["passed"], false);
+        assert!(report["audioSeconds"].as_f64().unwrap() >= 1.95);
+        fs::remove_dir_all(dir).unwrap();
+    }
     use super::*;
 
     #[test]
