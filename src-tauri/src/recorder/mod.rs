@@ -1777,7 +1777,8 @@ mod tests {
     #[test]
     #[ignore = "ten-minute real-time recording acceptance test"]
     fn ten_minute_still_recording_keeps_duration() {
-        let dir = std::env::temp_dir().join(format!("capptivo-ten-minutes-{}", uuid::Uuid::new_v4()));
+        let dir =
+            std::env::temp_dir().join(format!("capptivo-ten-minutes-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let backend = Box::new(TestPatternBackend {
             quiet_after: Some(5),
