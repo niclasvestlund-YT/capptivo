@@ -64,21 +64,21 @@
     "x86_64-pc-windows-msvc": {
       "archives": [
         {
-          "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-09-20-13-11/ffmpeg-N-126716-g3faf57342f-win64-gpl.zip",
-          "size": 194564474,
-          "sha256": "1e41954de78ce3ebdee55bbe6beb74aa89878b9fdf57b196a9e7e656a03f0a3b",
+          "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-06-12-40/ffmpeg-N-129609-g8538c65284-win64-gpl.zip",
+          "size": 206062581,
+          "sha256": "a39ff1f01780fb88d0136b15764dbe20b3f5669e39791dd323256e26e06758c1",
           "files": [
             {
-              "archivePath": "ffmpeg-N-126716-g3faf57342f-win64-gpl/bin/ffmpeg.exe",
+              "archivePath": "ffmpeg-N-129609-g8538c65284-win64-gpl/bin/ffmpeg.exe",
               "sidecar": "capptivo-ffmpeg",
-              "size": 164346880,
-              "sha256": "f733c26e0b9cf32035af6a803fed5fde95523e4e87073b4fa717cbe3170fb28f"
+              "size": 173096448,
+              "sha256": "e5ac1c777b0248cdcc81efb099d657ff79a77a5b4b30b9f8ee816f766c30825c"
             },
             {
-              "archivePath": "ffmpeg-N-126716-g3faf57342f-win64-gpl/bin/ffprobe.exe",
+              "archivePath": "ffmpeg-N-129609-g8538c65284-win64-gpl/bin/ffprobe.exe",
               "sidecar": "capptivo-ffprobe",
-              "size": 164137472,
-              "sha256": "762aa148bee838b68606cbf49236bc5aa74a47a33d764bb5f204edafb80fbf6e"
+              "size": 172878336,
+              "sha256": "04573c2ad4c2ab696b89069b4d847887b41355ddc9a62617f624a2d6d6d2cd4b"
             }
           ]
         }
@@ -87,21 +87,21 @@
     "x86_64-unknown-linux-gnu": {
       "archives": [
         {
-          "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-09-20-13-11/ffmpeg-N-126717-g150c4e9edf-linux64-gpl.tar.xz",
-          "size": 151529908,
-          "sha256": "ae89029125072aba13a9b4abe21c4df2bef5055e93d14965ae2ba2768089cbaa",
+          "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-06-12-40/ffmpeg-N-129609-g8538c65284-linux64-gpl.tar.xz",
+          "size": 64877864,
+          "sha256": "df9611503f16025cde5faca5dd262fa7e89757756925d50ba2a5980efe5ce639",
           "files": [
             {
-              "archivePath": "ffmpeg-N-126717-g150c4e9edf-linux64-gpl/bin/ffmpeg",
+              "archivePath": "ffmpeg-N-129609-g8538c65284-linux64-gpl/bin/ffmpeg",
               "sidecar": "capptivo-ffmpeg",
-              "size": 172682344,
-              "sha256": "309cbb6e5124f4933476a9147eaddb2995eb38b4ab0cc7cc21d6c56bbb8bc6c0"
+              "size": 180014800,
+              "sha256": "c1da36df8f7d22690c423da3a16e32c6ba795629198c2256feebcc254e82760d"
             },
             {
-              "archivePath": "ffmpeg-N-126717-g150c4e9edf-linux64-gpl/bin/ffprobe",
+              "archivePath": "ffmpeg-N-129609-g8538c65284-linux64-gpl/bin/ffprobe",
               "sidecar": "capptivo-ffprobe",
-              "size": 172444712,
-              "sha256": "750f17d019d762acfd8869c034ce2dae9caf3eb89e9f092840f62920a6a92e12"
+              "size": 179773072,
+              "sha256": "33d17954db24100203ff84e6584f2e603f740b737ab4a0f5aa59ba042b792510"
             }
           ]
         }
