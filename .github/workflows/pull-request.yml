@@ -80,6 +80,15 @@ jobs:
       - name: Check Rust with Clippy (warnings advisory)
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --no-default-features --all-targets
 
+      - name: Put FFmpeg sidecar on PATH
+        run: |
+          tool_dir="${RUNNER_TEMP}/capptivo-ffmpeg"
+          mkdir -p "$tool_dir"
+          cp src-tauri/binaries/capptivo-ffmpeg-x86_64-unknown-linux-gnu "$tool_dir/ffmpeg"
+          cp src-tauri/binaries/capptivo-ffprobe-x86_64-unknown-linux-gnu "$tool_dir/ffprobe"
+          chmod +x "$tool_dir/ffmpeg" "$tool_dir/ffprobe"
+          echo "$tool_dir" >> "$GITHUB_PATH"
+
       - name: Test Rust
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked --no-default-features
 
