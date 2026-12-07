@@ -60,6 +60,12 @@ jobs:
             librsvg2-dev \
             libssl-dev
 
+      - name: Install Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
       - name: Install Rust 1.98.0
         uses: dtolnay/rust-toolchain@f8be11a05b1d4f3fcebe6410cc16743212b999b0 # 1.98.0
         with:
@@ -68,8 +74,20 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check
 
+      - name: Fetch FFmpeg sidecar
+        run: corepack pnpm fetch:ffmpeg --target x86_64-unknown-linux-gnu
+
       - name: Check Rust with Clippy (warnings advisory)
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --no-default-features --all-targets
+
+      - name: Put FFmpeg sidecar on PATH
+        run: |
+          tool_dir="${RUNNER_TEMP}/capptivo-ffmpeg"
+          mkdir -p "$tool_dir"
+          cp src-tauri/binaries/capptivo-ffmpeg-x86_64-unknown-linux-gnu "$tool_dir/ffmpeg"
+          cp src-tauri/binaries/capptivo-ffprobe-x86_64-unknown-linux-gnu "$tool_dir/ffprobe"
+          chmod +x "$tool_dir/ffmpeg" "$tool_dir/ffprobe"
+          echo "$tool_dir" >> "$GITHUB_PATH"
 
       - name: Test Rust
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked --no-default-features
